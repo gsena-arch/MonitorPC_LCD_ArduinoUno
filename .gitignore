@@ -1,29 +1,107 @@
-# Ambiente virtual
+# ==============================
+# AMBIENTE VIRTUAL
+# ==============================
 .venv/
 venv/
+env/
+ENV/
 
-# Python
+# ==============================
+# PYTHON
+# ==============================
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
 
-# VS Code
+# ==============================
+# IDE E EDITORES
+# ==============================
 .vscode/
+.idea/
+*.swp
+*.swo
 
-# PyInstaller
+# ==============================
+# PYINSTALLER
+# ==============================
 build/
 dist/
-*.spec
+*.manifest
 
-# Variaveis de ambiente
+# ==============================
+# EXECUTAVEIS E BINARIOS
+# ==============================
+*.exe
+*.dll
+*.msi
+*.pyd
+
+# ==============================
+# VARIAVEIS DE AMBIENTE
+# ==============================
 .env
+.env.*
+!.env.example
 
-# Logs
+# ==============================
+# LOGS
+# ==============================
+logs/
 *.log
+*.log.*
 
-# Windows
+# ==============================
+# TESTES E COBERTURA
+# ==============================
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# ==============================
+# ARDUINO
+# ==============================
+*.hex
+*.elf
+*.bin
+*.eep
+*.map
+*.o
+*.a
+.arduino/
+.pio/
+
+# ==============================
+# DEPENDENCIAS EXTERNAS
+# ==============================
+LibreHardwareMonitor/
+LibreHardwareMonitor-*/
+LibreHardwareMonitor*.zip
+
+# ==============================
+# ARQUIVOS TEMPORARIOS
+# ==============================
+tmp/
+temp/
+*.tmp
+*.bak
+*.old
+
+# ==============================
+# WINDOWS
+# ==============================
 Thumbs.db
 Desktop.ini
+$RECYCLE.BIN/
+*.lnk
 
-# Dependencias externas
-LibreHardwareMonitor/
+# ==============================
+# MACOS
+# ==============================
+.DS_Store
