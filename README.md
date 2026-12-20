@@ -123,6 +123,16 @@ Não é necessário utilizar sensores externos de temperatura, módulo RTC ou co
 ### Botão opcional no Arduino Uno
 
 Conecte um botão normalmente aberto entre **D2 e GND**. O firmware usa `INPUT_PULLUP`. Sem o botão, as telas continuam alternando automaticamente.
+### ESP8266 NodeMCU — alternativa
+
+| Pino do LCD I2C | Pino do ESP8266 |
+|---|---|
+| SDA | D2 — GPIO4 |
+| SCL | D1 — GPIO5 |
+| GND | GND |
+| VCC | Conforme a especificação do módulo |
+
+**Atenção:** o ESP8266 utiliza lógica de 3,3 V. Utilize um conversor de nível lógico quando necessário para conectar módulos I2C alimentados em 5 V.
 
 ## 8. Requisitos de software
 
@@ -147,11 +157,20 @@ Links oficiais:
 ## 9. Dependências Python
 
 As versões de execução estão fixadas em [requirements.txt](requirements.txt). Para compilar no Windows, use [requirements-build.txt](requirements-build.txt), que inclui as dependências de execução, o PyInstaller e suas dependências. O conjunto foi testado com Python 3.11.
+Conteúdo de `requirements.txt`:
+
+```txt
+pyserial
+psutil
+wmi
+pywin32
+pyinstaller
+```
 
 | Biblioteca | Responsabilidade |
 |---|---|
 | `pyserial` | Comunicação serial e enumeração de portas COM. |
-| `psutil` | Utilização da CPU. |
+| `psutil` | Utilização da CPU e identificação de processos em execução. |
 | `wmi` | Consulta dos sensores do LibreHardwareMonitor. |
 | `pywin32` | Integração com COM e APIs do Windows utilizada pelo WMI. |
 | `pyinstaller` | Empacotamento do programa em um executável Windows. |
