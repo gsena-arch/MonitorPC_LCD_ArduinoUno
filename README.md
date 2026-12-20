@@ -12,15 +12,11 @@ O sistema realiza a coleta de informações do Windows e dos sensores internos d
 - Monitoramento do uso da CPU e da GPU e de suas temperaturas, quando disponíveis.
 - Alternância automática entre três telas do LCD.
 - Comunicação serial USB a 9600 baud.
-- Detecção automática da porta COM e configuração manual opcional.
-- Reconexão automática do Arduino após falha de comunicação.
-- Localização e tentativa de inicialização do LibreHardwareMonitor sem solicitar elevação pelo MonitorPC.
-- Identificação, validação e seleção de sensores alternativos.
-- Reconexão com a interface WMI quando indisponível.
-- Execução em segundo plano por meio de `MonitorPC.exe`.
-- Inicialização automática no login do usuário, sem instalação administrativa.
-- Registro de erros e eventos em logs rotativos.
-- Proteção contra instâncias duplicadas na mesma sessão do Windows.
+- Detecção automática de um candidato serial único e seleção interativa pelo terminal em caso de dúvida.
+- Avanço manual das telas por botão e leitura separada do hotspot da GPU.
+- Consulta de sensores via WMI e diagnóstico pelo terminal.
+- Executável sem console e instalação opcional no login do usuário.
+
 - Desligamento automático do LCD após 10 segundos sem dados válidos e reativação ao receber novas informações.
 
 ## 3. Tecnologias utilizadas
@@ -54,7 +50,7 @@ Responsável por organizar, formatar, validar e atualizar as informações colet
 
 ### 4.3. Camada de comunicação
 
-Responsável pela transmissão dos dados entre o computador e o microcontrolador utilizando comunicação serial USB.
+O PC envia as linhas do LCD e o Arduino devolve o comando de avanço pelo mesmo cabo USB.
 
 ### 4.4. Camada de apresentação
 
@@ -72,6 +68,9 @@ MonitorPC_LCD_ArduinoUno/
 ├── dist/
 │   └── MonitorPC.exe             # Gerado no Windows
 ├── monitor.py
+├── versao.py
+├── LICENSE
+├── requirements-build.txt
 ├── requirements.txt
 ├── gerar_exe.bat
 ├── instalar_inicializacao.bat
@@ -85,26 +84,19 @@ A estrutura representa a organização recomendada para a versão atual; os arqu
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `monitor.py` | Coleta, validação, transmissão, reconexão e registro de eventos. |
+| `monitor.py` | Coleta, comunicação serial, reconexão e diagnóstico. |
+| `versao.py` | Versão SemVer e geração dos metadados do executável Windows. |
+| `LICENSE` | Licença MIT do projeto. |
+| `requirements-build.txt` | Dependências de execução e de compilação com PyInstaller. |
 | `monitor.ino` | Firmware do LCD e controle de inatividade. |
-| `requirements.txt` | Dependências de execução e compilação. |
+| `requirements.txt` | Dependências de execução. |
 | `gerar_exe.bat` | Criação do ambiente virtual, instalação das dependências e compilação. |
 | `instalar_inicializacao.bat` | Cópia do executável, criação do atalho de login e início do monitoramento. |
 | `desativar_inicializacao.bat` | Remoção do atalho e encerramento do executável instalado. |
 | `.gitignore` | Exclusão dos arquivos gerados e locais do versionamento. |
 | `README.md` | Documentação técnica do projeto. |
 
-Arquivos locais da aplicação:
-
-```text
-%LOCALAPPDATA%/MonitorPC/
-├── MonitorPC.exe
-├── monitor.log
-├── monitor.log.1                 # Quando houver rotação
-├── monitor.log.2                 # Quando houver rotação
-├── porta.txt                     # Opcional
-└── lhm.txt                       # Opcional
-```
+A instalação copia apenas `MonitorPC.exe` para `%LOCALAPPDATA%\MonitorPC` e cria um atalho na pasta de inicialização do usuário.
 
 ## 6. Requisitos de hardware
 
@@ -128,16 +120,9 @@ Não é necessário utilizar sensores externos de temperatura, módulo RTC ou co
 | SDA | A4 |
 | SCL | A5 |
 
-### ESP8266 NodeMCU — alternativa
+### Botão opcional no Arduino Uno
 
-| Pino do LCD I2C | Pino do ESP8266 |
-|---|---|
-| SDA | D2 — GPIO4 |
-| SCL | D1 — GPIO5 |
-| GND | GND |
-| VCC | Conforme a especificação do módulo |
-
-**Atenção:** o ESP8266 utiliza lógica de 3,3 V. Utilize um conversor de nível lógico quando necessário para conectar módulos I2C alimentados em 5 V.
+Conecte um botão normalmente aberto entre **D2 e GND**. O firmware usa `INPUT_PULLUP`. Sem o botão, as telas continuam alternando automaticamente.
 
 ## 8. Requisitos de software
 
@@ -161,52 +146,44 @@ Links oficiais:
 
 ## 9. Dependências Python
 
-Conteúdo de `requirements.txt`:
-
-```txt
-pyserial
-psutil
-wmi
-pywin32
-pyinstaller
-```
+As versões de execução estão fixadas em [requirements.txt](requirements.txt). Para compilar no Windows, use [requirements-build.txt](requirements-build.txt), que inclui as dependências de execução, o PyInstaller e suas dependências. O conjunto foi testado com Python 3.11.
 
 | Biblioteca | Responsabilidade |
 |---|---|
 | `pyserial` | Comunicação serial e enumeração de portas COM. |
-| `psutil` | Utilização da CPU e identificação de processos em execução. |
+| `psutil` | Utilização da CPU. |
 | `wmi` | Consulta dos sensores do LibreHardwareMonitor. |
 | `pywin32` | Integração com COM e APIs do Windows utilizada pelo WMI. |
 | `pyinstaller` | Empacotamento do programa em um executável Windows. |
 
-O código utiliza também `datetime`, `time`, `os`, `pathlib`, `math`, `re`, `sys`, `ctypes`, `logging`, `subprocess` e `winreg`, integrantes da biblioteca padrão do Python no Windows. Não é necessário instalá-las separadamente.
+O código utiliza também `datetime`, `time`, `os`, `pathlib`, `math`, `re`, `logging` e `sys`, integrantes da biblioteca padrão do Python no Windows. Não é necessário instalá-las separadamente.
 
 ## 10. Instalação do projeto
 
 ### 10.1. Instalação automática
 
-Execute `gerar_exe.bat` na pasta do projeto. O script cria o `.venv`, ativa o ambiente, atualiza o pip, instala as dependências e verifica o PyInstaller antes de compilar o executável.
+Execute `gerar_exe.bat` na pasta do projeto. O script reutiliza o interpretador de `.venv` ou cria o ambiente com `py -3` ou `python`, instala as dependências e o PyInstaller e testa as importações antes de compilar o executável.
 
 ### 10.2. Instalação manual (CMD)
 
 ```cmd
 python -m venv .venv
 call .venv\Scripts\activate.bat
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-build.txt
 python -m PyInstaller --version
 ```
 
 Caso a ativação seja bloqueada no PowerShell, utilize diretamente o interpretador do ambiente virtual, sem modificar a política de execução:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
 ```
 
 ### 10.3. Compilação do executável
 
 ```cmd
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --noconsole --name MonitorPC --hidden-import win32timezone monitor.py
+.venv\Scripts\python.exe versao.py
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --noconsole --name MonitorPC --version-file build\versao.txt --hidden-import win32timezone monitor.py
 ```
 
 O resultado será `dist\MonitorPC.exe`. A compilação deve ser realizada no Windows.
@@ -217,74 +194,51 @@ Instale LiquidCrystal I2C pelo Gerenciador de Bibliotecas da Arduino IDE. A bibl
 
 ## 11. Configuração do LibreHardwareMonitor
 
-Extraia a distribuição compatível com WMI na pasta Downloads do usuário, mantendo o executável junto de suas DLLs e demais arquivos. O MonitorPC procura estas duas pastas, nesta ordem:
+O programa consulta primeiro `root\LibreHardwareMonitor` via WMI. Se já houver sensores, não precisa localizar o executável. Caso contrário, procura apenas:
 
 ```text
-Downloads/
-├── LibreHardwareMonitor-net472/LibreHardwareMonitor.exe
-└── LibreHardwareMonitor/LibreHardwareMonitor.exe
+%USERPROFILE%\Downloads\LibreHardwareMonitor-net472\LibreHardwareMonitor.exe
 ```
 
-`obter_downloads()` consulta o Registro do Windows para localizar inclusive uma pasta Downloads redirecionada e utiliza `Path.home() / "Downloads"` como alternativa.
+Esse caminho é montado a partir de `Path.home()`, sem consultar o redirecionamento de Downloads. Mantenha as DLLs junto do executável. Para usar outra pasta, abra o LibreHardwareMonitor antes do MonitorPC ou altere `CAMINHO_LHM` e recompile.
 
-Para indicar outra localização, crie `%LOCALAPPDATA%\MonitorPC\lhm.txt` com o caminho completo do executável. Se esse arquivo existir, sua configuração prevalece sobre a busca em Downloads; um caminho incorreto deve ser corrigido ou removido.
+**O início automático do LibreHardwareMonitor usa `runas` e pode abrir o prompt do UAC**, inclusive no login. Após solicitar a abertura, o MonitorPC faz até 20 consultas com pausas de um segundo. Se não conseguir conectar, ainda pode mostrar data, hora e uso da CPU.
 
-A interface utilizada é:
+## 12. Comunicação serial
 
-```python
-hardware = wmi.WMI(namespace=r"root\LibreHardwareMonitor")
-```
-
-O MonitorPC tenta reutilizar a conexão existente e, se necessário, iniciar o programa sem solicitar elevação, preferencialmente minimizado. As tentativas de inicialização são limitadas a uma a cada 60 segundos. A conexão WMI pode ser consultada nos ciclos de coleta.
-
-**Limitação:** o LibreHardwareMonitor ou seu driver pode exigir privilégios administrativos. O MonitorPC não solicita elevação por conta própria; se o programa auxiliar não puder iniciar ou acessar sensores sem elevação, esses dados poderão ficar `N/D`. Não desative UAC ou proteções do Windows. A interface WMI precisa existir na distribuição escolhida.
-
-## 12. Configuração da comunicação serial
-
-```python
-BAUD_RATE = 9600
-INTERVALO = 5
-```
-
-A porta COM não é mais fixada no código. A função `detectar_arduino()` usa informações de descrição, fabricante, identificador de hardware e VID/PID para identificar dispositivos compatíveis, incluindo Arduino e conversores USB-serial comuns.
-
-| Configuração | Descrição |
-|---|---|
-| `BAUD_RATE` | Velocidade da comunicação serial, igual à do firmware. |
-| `INTERVALO` | Intervalo de coleta e alternância das telas, em segundos. |
-| `porta.txt` | Configuração manual opcional da porta COM. |
-
-Se existirem vários candidatos ou nenhum dispositivo identificável, consulte os logs e, se necessário, crie `%LOCALAPPDATA%\MonitorPC\porta.txt` com uma porta, por exemplo `COM9`. Remova o arquivo para voltar à detecção automática. Com uma porta manual, o programa espera por aquela porta específica; não muda automaticamente para outra.
-
-Para listar as portas durante o desenvolvimento:
+A conexão usa 9600 baud. Feche o Monitor Serial da Arduino IDE antes de iniciar. Para listar as portas no CMD:
 
 ```cmd
 .venv\Scripts\python.exe -m serial.tools.list_ports -v
 ```
 
-A identificação por conversores genéricos é probabilística; não comprova que o dispositivo possui o firmware MonitorPC.
+## 13. Código Python
 
-## 13. Documentação do código Python
+### 13.1. Diagnóstico
 
-### 13.1. Inicialização, logs e configurações
+O MonitorPC registra conexões, avisos de seleção de porta e falhas seriais ou de configuração em `%LOCALAPPDATA%\MonitorPC\monitor.log`, inclusive na execução sem console. O log usa UTF-8, com rotação em 1.000.000 bytes e até duas cópias anteriores. As leituras periódicas e a lista de sensores aparecem apenas no terminal.
 
-`APP_DIR` aponta para `%LOCALAPPDATA%\MonitorPC`. O `RotatingFileHandler` registra eventos em `monitor.log`, com limite de 1.000.000 bytes por arquivo e até duas cópias rotacionadas. `LogStream` redireciona `stdout` e `stderr` para o logger, permitindo diagnosticar a execução sem console.
+### 13.2. Seleção da porta
 
-### 13.2. `obter_downloads()` e `localizar_lhm()`
+Na primeira busca automática, `detectar_arduino()` compara VID/PID, descrição, fabricante e identificador de hardware. Seleciona um candidato único sem confirmar o firmware. Sem portas disponíveis, o programa permanece aberto e aguarda a conexão do Arduino.
 
-Identificam a localização da pasta Downloads e do executável do LibreHardwareMonitor, respeitando a configuração opcional `lhm.txt`.
+Para fixar a porta, crie `%LOCALAPPDATA%\MonitorPC\porta.txt` em UTF-8 com apenas o nome da porta, por exemplo `COM9`. O arquivo tem prioridade sobre a detecção automática. Se a porta estiver indisponível, o programa aguarda sem escolher outra. Remova o arquivo para voltar à seleção automática. A configuração é relida a cada tentativa de conexão, não durante uma conexão ativa.
 
-### 13.3. `detectar_arduino()`
+Se a primeira busca não identificar um candidato único e houver portas disponíveis, o terminal permite escolher uma delas ou digitar 0 para cancelar. Sem console, o programa registra um aviso e continua tentando.
 
-Enumera as portas com `serial.tools.list_ports.comports()`. Usa VID/PID e descrições para reconhecer um candidato único, ou a porta definida em `porta.txt`. Se a seleção for ambígua ou indisponível, gera `RuntimeError`, registrada pelo laço de reconexão. Não solicita entrada pelo terminal.
+### 13.3. Conexão WMI
 
-### 13.4. `conectar_hardware()` e `iniciar_hardware()`
+`conectar_hardware()` exige uma consulta com sensores. `iniciar_hardware()` tenta abrir o LibreHardwareMonitor somente na inicialização, conforme a seção 11.
 
-Consultam o namespace WMI e verificam se há sensores. Caso não exista conexão, verificam o processo do LibreHardwareMonitor e tentam iniciá-lo sem elevação, com intervalo mínimo de 60 segundos entre tentativas de inicialização. Erros são registrados; a ausência de hardware não impede o envio de horário e uso da CPU.
+### 13.4. Recuperação de falhas
+
+Sem uma porta selecionada ou após uma falha de comunicação serial, o MonitorPC aguarda **2 segundos** antes de tentar novamente. Na reconexão automática, procura a placa anterior pelo VID/PID e, quando disponível, pelo número de série. Após abrir a porta, espera mais dois segundos pela reinicialização do Uno.
+
+Enquanto a conexão WMI for `None`, o programa tenta conectar novamente a cada coleta. Um erro de leitura em `obter_dados()` não descarta a conexão existente.
 
 ### 13.5. `listar_sensores(hardware)`
 
-Registra nome, identificador, tipo e valor dos sensores de temperatura e utilização, facilitando o diagnóstico de incompatibilidades.
+Imprime no terminal nome, identificador, tipo e valor dos sensores de temperatura e utilização, facilitando o diagnóstico de incompatibilidades.
 
 ### 13.6. `valor_valido(valor, tipo)`
 
@@ -304,7 +258,7 @@ Filtra por identificador do dispositivo e tipo, valida valores e percorre os nom
 ### 13.8. `obter_dados(hardware)`
 
 ```python
-return cpu_uso, cpu_temp, gpu_uso, gpu_temp
+return cpu_uso, cpu_temp, gpu_uso, gpu_temp, gpu_hotspot
 ```
 
 | Variável | Origem |
@@ -312,9 +266,10 @@ return cpu_uso, cpu_temp, gpu_uso, gpu_temp
 | `cpu_uso` | `psutil.cpu_percent()` |
 | `cpu_temp` | Sensores AMD/Intel via WMI, com prioridade para Tctl/Tdie ou CPU Package e alternativas de núcleo/CCD. |
 | `gpu_uso` | Sensores de carga da GPU via WMI. |
-| `gpu_temp` | Sensores GPU Core, temperatura ou hotspot/junction via WMI. |
+| `gpu_temp` | GPU Core, GPU Temperature ou GPU Edge. |
+| `gpu_hotspot` | GPU Hot Spot, GPU Hotspot, GPU Junction ou GPU Junction Temperature. |
 
-Sensores de núcleo, CCD e hotspot podem medir regiões diferentes; as alternativas não são necessariamente equivalentes ao sensor principal. A origem selecionada é registrada no log. Se não houver leitura válida, o resultado é `N/D`. Se ocorrer erro durante a consulta, `monitorar()` invalida a conexão e tenta recuperá-la nos ciclos seguintes.
+Sensores de núcleo, CCD e hotspot podem medir regiões diferentes; as alternativas não são necessariamente equivalentes ao sensor principal. A origem selecionada é impressa no terminal. Se não houver leitura válida, o resultado é `N/D`.
 
 ### 13.9. `porcentagem(valor)` e `temperatura(valor)`
 
@@ -331,13 +286,9 @@ arduino.write(mensagem.encode("ascii"))
 
 Limita e preenche cada linha com 16 caracteres, monta o quadro serial e transmite 34 bytes, incluindo a quebra de linha.
 
-### 13.11. `monitorar(porta)`
+### 13.11. `main()`
 
-Abre a comunicação serial, aguarda a inicialização do Arduino, coleta os sensores a cada cinco segundos e envia uma tela aproximadamente a cada segundo. A data, o horário e a alternância das telas são controlados pelo programa Python. Falhas WMI são tratadas sem encerrar o monitoramento; falhas seriais retornam ao laço de reconexão.
-
-### 13.12. `main()`
-
-Cria um mutex local do Windows (`Local\MonitorPC_Arduino_LCD`) para evitar instâncias duplicadas na mesma sessão. Detecta a porta e chama `monitorar()`. Em falhas seriais, erros de sistema ou ausência de porta, registra o problema e tenta novamente após 10 segundos. O handle do mutex é liberado ao encerrar o laço.
+Configura o log, inicia a coleta WMI, lista os sensores, seleciona a porta e abre a serial. Aguarda dois segundos pela placa e prepara a primeira leitura da CPU. O comando `N` avança uma tela e reinicia a contagem de cinco segundos para a próxima troca automática, sem reiniciar o intervalo de coleta.
 
 ## 14. Documentação do código Arduino
 
@@ -361,78 +312,9 @@ bool displayLigado = true;
 | `ultimaComunicacao` | Instante da última mensagem aceita, medido com `millis()`. |
 | `displayLigado` | Estado lógico do display. |
 
-### 14.2. Firmware completo (`monitor.ino`)
+### 14.2. Botão e firmware
 
-```cpp
-#include <Wire.h>
-#include <LiquidCrystal_I2C.h>
-
-LiquidCrystal_I2C lcd(0x27, 16, 2);
-const unsigned long TIMEOUT = 10000;
-unsigned long ultimaComunicacao = 0;
-bool displayLigado = true;
-
-void setup() {
-    Serial.begin(9600);
-    Serial.setTimeout(100);
-    Wire.begin();
-    lcd.init();
-    lcd.backlight();
-    lcd.setCursor(0, 0);
-    lcd.print("Monitor PC");
-    lcd.setCursor(0, 1);
-    lcd.print("Aguardando PC...");
-    ultimaComunicacao = millis();
-}
-
-void escreverLinha(int linha, String texto) {
-    lcd.setCursor(0, linha);
-    for (int i = 0; i < 16; i++) {
-        if (i >= texto.length()) {
-            lcd.print(' ');
-        } else if (texto[i] == '~') {
-            lcd.write(byte(223));
-        } else {
-            lcd.print(texto[i]);
-        }
-    }
-}
-
-void ligarDisplay() {
-    if (!displayLigado) {
-        lcd.display();
-        lcd.backlight();
-        displayLigado = true;
-    }
-}
-
-void desligarDisplay() {
-    if (displayLigado) {
-        lcd.clear();
-        lcd.noBacklight();
-        lcd.noDisplay();
-        displayLigado = false;
-    }
-}
-
-void loop() {
-    if (Serial.available() > 0) {
-        String dados = Serial.readStringUntil('\n');
-        int separador = dados.indexOf('|');
-        if (separador != -1 && dados.length() == 33) {
-            ultimaComunicacao = millis();
-            ligarDisplay();
-            String linha1 = dados.substring(0, separador);
-            String linha2 = dados.substring(separador + 1);
-            escreverLinha(0, linha1);
-            escreverLinha(1, linha2);
-        }
-    }
-    if (millis() - ultimaComunicacao >= TIMEOUT) {
-        desligarDisplay();
-    }
-}
-```
+O [firmware completo](arduino/monitor/monitor.ino) é a referência para gravação. A cada passagem pelo laço, `verificarBotao()` verifica o pino 2. Após 30 ms de estado estável, a transição para nível baixo envia um byte ASCII `N` ao PC. Manter o botão pressionado não repete o comando.
 
 ### 14.3. `setup()`
 
@@ -465,7 +347,7 @@ LINHA_1|LINHA_2\n
 | Elemento | Tamanho |
 |---|---:|
 | Primeira linha, preenchida com espaços | 16 bytes |
-| Separador `|` | 1 byte |
+| Separador ASCII 124 | 1 byte |
 | Segunda linha, preenchida com espaços | 16 bytes |
 | Terminador `\n` | 1 byte |
 | Total transmitido | 34 bytes |
@@ -476,7 +358,7 @@ Exemplo (os espaços antes do separador e do terminador fazem parte da mensagem)
 CPU Uso: 25%    |CPU Temp: 48~C  \n
 ```
 
-O quadro sem o terminador tem 33 caracteres. O Arduino interpreta `~` como grau e atualiza o temporizador de inatividade ao aceitar o quadro. O protocolo é unidirecional: não possui confirmação de recebimento nem identificação exclusiva do firmware.
+O quadro sem o terminador tem 33 caracteres. O Arduino interpreta `~` como grau e atualiza o temporizador de inatividade ao aceitar o quadro. No sentido inverso, o Arduino envia `N` sem terminador para avançar a tela. Não há confirmação de recebimento nem identificação exclusiva do firmware.
 
 ## 16. Interface do display
 
@@ -503,9 +385,11 @@ O quadro sem o terminador tem 33 caracteres. O Arduino interpreta `~` como grau 
 ```text
 +----------------+
 |GPU Uso: 67%    |
-|GPU Temp: 58°C  |
+|Temp: 58°C/72°C |
 +----------------+
 ```
+
+Na terceira tela, a temperatura principal vem antes da barra e o hotspot depois. A linha é limitada a 16 caracteres; se ambas as temperaturas tiverem três dígitos, o último caractere será cortado.
 
 Os valores apresentados são ilustrativos. Quando não há sensor válido, o LCD exibe `N/D`. Após 10 segundos sem mensagens aceitas, o conteúdo e a iluminação são desligados; a próxima mensagem aceita reativa o LCD.
 
@@ -518,13 +402,13 @@ Os valores apresentados são ilustrativos. Quando não há sensor válido, o LCD
 | Utilização da CPU | 5 segundos |
 | Temperatura da CPU | 5 segundos |
 | Utilização da GPU | 5 segundos |
-| Temperatura da GPU | 5 segundos |
+| Temperatura da GPU e hotspot | 5 segundos |
 | Alternância das telas | 5 segundos |
 | Ciclo completo | 15 segundos |
+| Espera entre tentativas de conexão serial | 2 segundos |
 | Envio de quadro serial | Aproximadamente 1 segundo |
 | Desligamento do LCD sem mensagens | 10 segundos |
-| Nova tentativa de conexão serial após falha | 10 segundos |
-| Intervalo mínimo entre tentativas de iniciar o LHM | 60 segundos |
+
 
 O horário é consultado continuamente, mas permanece visível apenas durante a tela de relógio.
 
@@ -535,8 +419,7 @@ Os intervalos podem sofrer pequenas variações conforme o tempo de processament
 1. Conecte o LCD ao Arduino e carregue o firmware na Arduino IDE.
 2. Feche o Monitor Serial para liberar a porta COM.
 3. Extraia o LibreHardwareMonitor compatível conforme a seção 11.
-4. Execute `gerar_exe.bat` para criar `dist\MonitorPC.exe`.
-5. Execute o binário diretamente ou utilize `instalar_inicializacao.bat` para instalá-lo e configurar a inicialização automática.
+4. Para uso avulso, execute `gerar_exe.bat` e abra `dist\MonitorPC.exe`. Para iniciar no login, execute diretamente `instalar_inicializacao.bat`.
 
 Para executar pelo código-fonte durante o desenvolvimento:
 
@@ -544,30 +427,20 @@ Para executar pelo código-fonte durante o desenvolvimento:
 .venv\Scripts\python.exe monitor.py
 ```
 
-Na versão em segundo plano, inclusive quando iniciada pelo Python, as mensagens são redirecionadas ao log. Para acompanhar os eventos:
-
-```powershell
-Get-Content "$env:LOCALAPPDATA\MonitorPC\monitor.log" -Tail 30 -Wait
-```
-
-Exemplo ilustrativo de mensagens:
-
-```text
-MonitorPC iniciado em segundo plano.
-Arduino conectado na porta COM5!
-LibreHardwareMonitor conectado!
-CPU Temp: nenhum sensor valido encontrado.
-```
-
-O log não registra necessariamente cada tela enviada; registra eventos, diagnósticos de sensores e erros.
+Use Ctrl+C para encerrar no terminal. Não execute duas cópias ao mesmo tempo: elas podem disputar a mesma porta.
 
 ## 19. Inicialização automática com Windows
 
-### 19.1. Instalação por usuário
+### 19.1. Instalação ou atualização por usuário
 
-Execute `instalar_inicializacao.bat` normalmente, sem escolher “Executar como administrador”. O script verifica `dist\MonitorPC.exe`, encerra a instância instalada se estiver em execução, copia o executável para `%LOCALAPPDATA%\MonitorPC\MonitorPC.exe`, cria o atalho `MonitorPC.lnk` na pasta de inicialização do usuário e inicia o programa.
+Execute [instalar_inicializacao.bat](instalar_inicializacao.bat) sem privilégios administrativos. Feche antes qualquer cópia aberta pelo Python ou pela pasta `dist`.
 
-O `.bat` corrigido usa comandos diretos do PowerShell, sem carregar arquivos `.ps1` e sem alterar a política de execução do sistema. O MonitorPC não solicita elevação; políticas corporativas ou requisitos do LibreHardwareMonitor podem limitar seu funcionamento.
+1. Se `dist\MonitorPC.exe` não existir ou for mais antigo que `monitor.py`, `versao.py`, `requirements.txt`, `requirements-build.txt` ou `gerar_exe.bat`, o instalador chama `gerar_exe.bat /quiet`. Caso contrário, reutiliza o binário.
+2. Se `MonitorPC.lnk` já apontar para outro destino, a instalação para sem sobrescrevê-lo.
+3. O script copia o binário para um arquivo temporário, encerra apenas processos do caminho instalado e substitui `%LOCALAPPDATA%\MonitorPC\MonitorPC.exe`.
+4. Cria ou atualiza o atalho, verifica o destino e inicia a cópia instalada imediatamente.
+
+Se o processo encerrar nos primeiros cinco segundos, o script informa erro, mas o atalho permanece. Passar nesse teste não confirma comunicação com o LCD. Nos três scripts, `/quiet` suprime a pausa final, não as mensagens nem o UAC.
 
 ### 19.2. Verificação da inicialização
 
@@ -581,20 +454,20 @@ O atalho deve apontar para o executável instalado. A inicialização acontece *
 
 ### 19.3. Desativação
 
-Execute `desativar_inicializacao.bat` normalmente. O script remove o atalho e encerra a instância instalada, preservando executável, configurações e logs. Instalações anteriores que usaram tarefas agendadas administrativas devem ser removidas separadamente e podem exigir autorização uma única vez.
+Execute `desativar_inicializacao.bat` normalmente. O script só remove o atalho se apontar para o destino esperado e encerra os processos da cópia instalada. Preserva o executável. Se o atalho apontar para outro destino, o script para antes de encerrar processos. Instalações anteriores que usaram tarefas agendadas administrativas devem ser removidas separadamente e podem exigir autorização uma única vez.
 
 ## 20. Tratamento de erros
 
 | Erro ou sintoma | Possível causa | Solução |
 |---|---|---|
-| `No module named PyInstaller` | Dependência ausente no `.venv`. | Execute `gerar_exe.bat` atualizado ou instale `pyinstaller` no ambiente virtual. |
+| `No module named PyInstaller` | Dependência ausente no `.venv`. | Execute `gerar_exe.bat` atualizado ou instale as dependências de `requirements-build.txt` no ambiente virtual. |
 | Script `.ps1` não assinado | Política de execução do PowerShell. | Utilize os `.bat` corrigidos que não carregam `.ps1`. |
 | `0x8004100e` | Namespace WMI indisponível. | Verifique se o LHM está em execução e se a distribuição suporta WMI. |
 | `0x80041003` | Permissão insuficiente. | Verifique as permissões necessárias ao LHM e aos sensores. |
-| LHM não encontrado | Pasta ou configuração incorreta. | Confira Downloads e `lhm.txt`. |
-| CPU Temp: `N/D` | Sensor inválido, ausente ou driver indisponível. | Compare os sensores no LHM e consulte o log. |
+| LHM não encontrado | Pasta ou configuração incorreta. | Confira o caminho da seção 11. |
+| CPU Temp: `N/D` | Sensor inválido, ausente ou driver indisponível. | Compare os sensores no LHM e execute pelo terminal. |
 | GPU: `0%` | GPU ociosa ou sensor de carga selecionado. | Compare durante uma carga gráfica; zero pode ser normal. |
-| Arduino ausente ou ambíguo | Porta não encontrada ou vários candidatos. | Confira USB, drivers, log e `porta.txt`. |
+| Arduino ausente ou ambíguo | Porta não encontrada ou vários candidatos. | Confira USB e drivers, consulte `monitor.log` e configure `porta.txt` se necessário (seção 13.2). |
 | Access denied / porta ocupada | Outro processo utiliza a porta serial. | Feche o Monitor Serial e outras instâncias. |
 | Semaphore timeout 121 | Falha de comunicação. | Confira cabo, porta, alimentação e drivers. |
 | `LiquidCrystal_I2C.h not found` | Biblioteca ausente. | Instale LiquidCrystal I2C na Arduino IDE. |
@@ -635,50 +508,22 @@ Falhas na leitura dos sensores devem ser tratadas, evitando o encerramento desne
 
 ### Segurança
 
-O MonitorPC opera com privilégios do usuário e não solicita elevação; componentes externos podem precisar de autorização própria. A coleta e a comunicação serial são locais, sem transmissão de dados para serviços externos.
+A instalação é por usuário. O MonitorPC solicita elevação para abrir o LibreHardwareMonitor quando necessário (seção 11). A coleta e a comunicação serial são locais.
 
-## 22. Limitações atuais
+## 22. Limitações e melhorias futuras
 
-- Dependência do Windows, do LibreHardwareMonitor compatível com WMI e dos drivers necessários.
-- A temperatura da CPU ainda não foi obtida de forma válida no computador utilizado durante o desenvolvimento.
-- Alguns sensores podem exigir privilégios administrativos, incompatíveis com a operação totalmente sem elevação.
-- Identificação automática por VID/PID e descrições não garante reconhecimento exclusivo do Arduino; pode exigir `porta.txt`.
-- Inicialização automática ocorre apenas no login do usuário, não como serviço do sistema.
-- O Arduino depende do PC para coletar informações; o firmware não acessa diretamente os sensores do computador.
-- O desligamento por timeout apaga o LCD, mas não interrompe a alimentação do Arduino.
-- Ainda não há interface gráfica, seleção explícita de múltiplas GPUs ou instalador MSI.
-- Empacotamento e scripts precisam de validação em Windows; não há garantia de compatibilidade universal de sensores.
+- A detecção por conversores genéricos não identifica o firmware de forma exclusiva.
+- Não há bloqueio de instâncias duplicadas. Duas cópias podem disputar a mesma porta serial.
+- A leitura de temperaturas depende dos sensores e permissões disponíveis. Não há seleção explícita entre várias GPUs.
+- Melhorias possíveis incluem validar a posição do separador e o terminador, automatizar testes e adaptar a linha de temperaturas para dois valores de três dígitos.
 
-## 23. Melhorias futuras
+## 23. Verificação prática
 
-### Implementado no código atual (validação prática ainda necessária onde indicada)
-
-- [x] Detecção automática da porta serial e configuração manual opcional.
-- [x] Reconexão automática do Arduino e da interface WMI.
-- [x] Validação de sensores e seleção de alternativas.
-- [x] Registro de eventos em logs rotativos.
-- [x] Empacotamento com PyInstaller e execução sem console.
-- [x] Scripts de instalação e inicialização por usuário, sem elevação solicitada pelo MonitorPC.
-- [x] Desligamento e reativação do LCD por inatividade serial.
-
-### Planejado
-
-- [ ] Resolver e validar a temperatura da CPU no hardware utilizado.
-- [ ] Monitorar memória RAM, VRAM, consumo energético e ventoinhas.
-- [ ] Suporte a múltiplas GPUs e identificação mais precisa do firmware pela serial.
-- [ ] Configuração centralizada em JSON e interface gráfica.
-- [ ] Validação mais rigorosa do quadro serial e do terminador.
-- [ ] Testes unitários, de integração e pipeline CI com GitHub Actions.
-- [ ] Instalador Windows independente (MSI ou equivalente).
-- [ ] Suporte ao ESP32, comunicação Wi-Fi e displays OLED/TFT.
+Teste a troca automática e o botão, confira os sensores no terminal e interrompa o envio mantendo o Arduino alimentado. O LCD deve apagar após dez segundos e voltar ao receber um quadro aceito. Para testar a inicialização automática, encerre a sessão, entre novamente e confira o LCD.
 
 ## 24. Status do projeto
 
-**Em desenvolvimento — versão com execução em segundo plano e desligamento automático do LCD.**
-
-Durante os testes relatados, a comunicação serial, o horário, o uso da CPU e as informações da GPU funcionaram. A temperatura da CPU permanece pendente de diagnóstico: leituras inválidas são descartadas e exibidas como `N/D` quando não há alternativa válida.
-
-Os scripts de compilação e inicialização sem administrador foram atualizados, inclusive para evitar a execução de arquivos `.ps1`. O firmware inclui timeout de 10 segundos. A compilação final, a inicialização após reiniciar o Windows, a reconexão USB e o desligamento/reativação do LCD ainda devem ser validados no ambiente real.
+**Em desenvolvimento.** Nos testes relatados, funcionaram a comunicação serial, o relógio, o uso da CPU e as informações da GPU. A temperatura da CPU ficou pendente de diagnóstico no computador utilizado.
 
 ## 25. Autor
 
@@ -687,3 +532,15 @@ Os scripts de compilação e inicialização sem administrador foram atualizados
 Estudante de Engenharia de Software.
 
 Projeto desenvolvido para aplicação prática de conhecimentos em programação, sistemas embarcados, integração de software e hardware, monitoramento de sistemas e comunicação serial.
+
+## 26. Licença
+
+Este projeto é distribuído sob a [licença MIT](./LICENSE). Você pode usar, modificar e distribuir o código, inclusive para fins comerciais, desde que mantenha os avisos de direitos autorais e de permissão nas cópias ou partes substanciais do software.
+
+## Versionamento semântico
+
+A versão do projeto (aplicativo e firmware) está em `__version__` de `versao.py`. Consulte com `python monitor.py --version`, sem conectar a placa. No Windows, veja **Propriedades → Detalhes → Versão do produto** de `MonitorPC.exe`.
+
+Siga [SemVer 2.0.0](https://semver.org/lang/pt-BR/): em **MAJOR.MINOR.PATCH**, incremente PATCH para correções compatíveis, MINOR para funcionalidades compatíveis e MAJOR para quebras de compatibilidade, zerando os componentes à direita. Durante a fase 0.x, documente mudanças incompatíveis do protocolo serial e incremente MINOR.
+
+Use, por exemplo, `0.2.0-dev.0` em desenvolvimento e `0.2.0-rc.1` para uma candidata. Para publicar, remova o sufixo, recompile, teste e crie a tag correspondente no commit da versão (ex.: `v0.2.0`). Não reutilize tags. O campo numérico do Windows usa MAJOR.MINOR.PATCH.0; os campos de texto preservam a versão completa, inclusive metadados como `+build.42`.

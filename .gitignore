@@ -19,6 +19,7 @@ __pycache__/
 # IDE E EDITORES
 # ==============================
 .vscode/
+.theia/
 .idea/
 *.swp
 *.swo
